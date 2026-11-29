@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -284,5 +285,43 @@ class FestivalUpdateSuggestionServiceTest {
                 .artistName("새밴드").vendorName("멜론").label("3일권").build();
         when(suggestions.findById(5L)).thenReturn(Optional.of(s));
         return s;
+    }
+
+    @Test
+    void 덮어쓰기로_승인하면_그_티켓을_새_정보로_바꾸고_늘리지_않는다() {
+        Festival festival = festival();
+        festival.setBookingUrl("https://old");
+        FestivalTicket old = FestivalTicket.builder().id(77L).festival(festival).vendorName("멜론티켓").label("양일권")
+                .price(200000).bookingUrl("https://old").sortOrder(2).build();
+        FestivalUpdateSuggestion suggestion = FestivalUpdateSuggestion.builder().id(5L).festivalId(FESTIVAL)
+                .type(Type.TICKET).status(Status.PENDING).vendorName("멜론티켓").label("일반 양일권")
+                .price(null).bookingUrl("https://new").openAt(LocalDateTime.of(2099, 1, 1, 12, 0)).build();
+        when(suggestions.findById(5L)).thenReturn(Optional.of(suggestion));
+        when(festivals.findById(FESTIVAL)).thenReturn(Optional.of(festival));
+        when(tickets.findById(77L)).thenReturn(Optional.of(old));
+        when(tickets.findByFestivalIdOrderBySortOrderAsc(FESTIVAL)).thenReturn(List.of(old));
+
+        service.approve(ADMIN, 5L, 77L);
+
+        assertEquals("일반 양일권", old.getLabel());
+        assertEquals(200000, old.getPrice());
+        assertEquals("https://new", old.getBookingUrl());
+        assertEquals(2, old.getSortOrder());
+        assertEquals("https://new", festival.getBookingUrl());
+        assertEquals(LocalDateTime.of(2099, 1, 1, 12, 0), festival.getTicketOpenDate());
+        assertEquals(Status.APPROVED, suggestion.getStatus());
+        verify(tickets, never()).save(any());
+    }
+
+    @Test
+    void 다른_공연의_티켓은_덮어쓰지_않는다() {
+        Festival other = Festival.builder().id(999L).title("다른 공연").build();
+        FestivalUpdateSuggestion suggestion = FestivalUpdateSuggestion.builder().id(5L).festivalId(FESTIVAL)
+                .type(Type.TICKET).status(Status.PENDING).vendorName("멜론").label("3일권").build();
+        when(suggestions.findById(5L)).thenReturn(Optional.of(suggestion));
+        when(tickets.findById(77L)).thenReturn(Optional.of(FestivalTicket.builder().id(77L).festival(other).label("남의 티켓").build()));
+
+        assertThrows(IllegalStateException.class, () -> service.approve(ADMIN, 5L, 77L));
+        assertEquals(Status.PENDING, suggestion.getStatus());
     }
 }

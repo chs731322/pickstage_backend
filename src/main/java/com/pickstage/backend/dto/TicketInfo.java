@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 public class TicketInfo {
+    private Long id;
     private String label;
     private String vendorName;
     private Integer price;

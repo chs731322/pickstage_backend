@@ -227,11 +227,19 @@ public class FestivalUpdateSuggestionService {
 
     @Transactional
     public void approve(Long adminId, Long suggestionId) {
+        approve(adminId, suggestionId, null);
+    }
+
+    // replaceTicketId 가 있으면 티켓을 새로 더하지 않고 그 티켓을 덮어쓴다
+    @Transactional
+    public void approve(Long adminId, Long suggestionId, Long replaceTicketId) {
         requireAdmin(adminId);
         FestivalUpdateSuggestion suggestion = findPending(suggestionId);
         Festival festival = findFestival(suggestion.getFestivalId());
         if (suggestion.getType() == Type.LINEUP) {
             addArtist(festival, suggestion);
+        } else if (replaceTicketId != null) {
+            replaceTicket(festival, suggestion, replaceTicketId);
         } else {
             addTicket(festival, suggestion);
         }
@@ -338,6 +346,25 @@ public class FestivalUpdateSuggestionService {
                 .openAt(suggestion.getOpenAt())
                 .sortOrder(current.size())
                 .build());
+    }
+
+    private void replaceTicket(Festival festival, FestivalUpdateSuggestion suggestion, Long ticketId) {
+        FestivalTicket ticket = festivalTicketRepository.findById(ticketId)
+                .filter(found -> festival.getId().equals(found.getFestival().getId()))
+                .orElseThrow(() -> new IllegalStateException("덮어쓸 티켓을 찾을 수 없어요. 새로고침한 뒤 다시 해주세요."));
+        String oldUrl = ticket.getBookingUrl();
+        ticket.overwrite(suggestion.getLabel(), suggestion.getVendorName(), suggestion.getPrice(),
+                suggestion.getBookingUrl(), suggestion.getOpenAt());
+
+        // 공연의 대표 예매 링크가 바꾸기 전 티켓의 링크였다면 새 링크로 바꾼다
+        if (oldUrl != null && oldUrl.equals(festival.getBookingUrl())) {
+            festival.setBookingUrl(ticket.getBookingUrl());
+        }
+        List<FestivalTicket> current = festivalTicketRepository.findByFestivalIdOrderBySortOrderAsc(festival.getId());
+        FestivalTicketSummary.apply(festival,
+                current.stream().map(FestivalTicket::getOpenAt).toList(),
+                current.stream().map(FestivalTicket::getBookingUrl).toList(),
+                LocalDateTime.now());
     }
 
     // ---- 공통 ----

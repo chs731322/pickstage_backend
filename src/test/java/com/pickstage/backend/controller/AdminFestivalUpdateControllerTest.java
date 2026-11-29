@@ -17,9 +17,9 @@ class AdminFestivalUpdateControllerTest {
 
     @Test
     void 승인_API는_승인만_한다() {
-        controller.approve(1L, 5L);
+        controller.approve(1L, 5L, 9L);
 
-        verify(service).approve(1L, 5L);
+        verify(service).approve(1L, 5L, 9L);
         verify(service, never()).reject(any(), any());
     }
 
@@ -28,6 +28,6 @@ class AdminFestivalUpdateControllerTest {
         controller.reject(1L, 5L);
 
         verify(service).reject(1L, 5L);
-        verify(service, never()).approve(any(), any());
+        verify(service, never()).approve(any(), any(), any());
     }
 }

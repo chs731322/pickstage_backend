@@ -244,6 +244,7 @@ public class FestivalService {
                                 .artists(artists)
                                 .tickets(festivalTicketRepository.findByFestivalIdOrderBySortOrderAsc(id).stream()
                                                 .map(ticket -> TicketInfo.builder()
+                                                                .id(ticket.getId())
                                                                 .label(ticket.getLabel())
                                                                 .vendorName(ticket.getVendorName())
                                                                 .price(ticket.getPrice())

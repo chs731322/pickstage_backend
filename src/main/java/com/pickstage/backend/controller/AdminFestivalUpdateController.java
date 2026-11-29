@@ -58,8 +58,9 @@ public class AdminFestivalUpdateController {
     }
 
     @PostMapping("/update-suggestions/{id}/approve")
-    public ResponseEntity<ApiResponse<Void>> approve(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
-        suggestionService.approve(userId, id);
+    public ResponseEntity<ApiResponse<Void>> approve(@AuthenticationPrincipal Long userId, @PathVariable Long id,
+            @RequestParam(required = false) Long replaceTicketId) {
+        suggestionService.approve(userId, id, replaceTicketId);
         return ResponseEntity.ok(ApiResponse.success("공연에 반영했어요."));
     }
 
