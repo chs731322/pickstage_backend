@@ -129,10 +129,15 @@ public class FestivalUpdateSuggestionService {
         List<FestivalUpdateSuggestion> already = suggestionRepository.findByFestivalIdAndStatusIn(festivalId,
                 List.of(Status.PENDING, Status.REJECTED));
 
+        // 이미 제안했던 아티스트: 표기가 달라도(괄호 표기 등) 다시 제안하지 않는다
         Set<String> suggestedNames = new HashSet<>();
+        Set<Long> suggestedIds = new HashSet<>();
         for (FestivalUpdateSuggestion s : already) {
             if (s.getType() == Type.LINEUP) {
-                suggestedNames.add(ArtistMatchService.normalize(s.getArtistName()));
+                suggestedNames.addAll(ArtistMatchService.nameKeys(s.getArtistName()));
+                if (s.getArtistId() != null) {
+                    suggestedIds.add(s.getArtistId());
+                }
             }
         }
 
@@ -145,11 +150,26 @@ public class FestivalUpdateSuggestionService {
         }
 
         List<FestivalUpdateSuggestion> suggestions = new ArrayList<>();
-        for (ArtistCandidate artist : FestivalDiffService.newArtists(currentArtistIds, splitCollaborations(candidates, dates))) {
-            String key = ArtistMatchService.normalize(artist.name());
-            if (!suggestedNames.contains(key)) {
-                suggestions.add(lineupSuggestion(festivalId, artist, dates.get(key)));
+        // 같은 사람의 다른 표기를 먼저 합친 뒤에, 이미 있는 아티스트를 뺀다
+        // (합치지 않으면 라인업에 있는 사람의 다른 표기가 "새 아티스트"로 올라온다)
+        List<ArtistCandidate> merged = new ArrayList<>();
+        for (List<ArtistCandidate> group : FestivalDiffService.groupSameArtist(splitCollaborations(candidates, dates))) {
+            ArtistCandidate chosen = FestivalDiffService.representative(group);
+            // 날짜는 어느 표기에 붙어 있었든 남긴 표기로 옮긴다
+            group.stream()
+                    .map(c -> dates.get(ArtistMatchService.normalize(c.name())))
+                    .filter(date -> date != null)
+                    .findFirst()
+                    .ifPresent(date -> dates.put(ArtistMatchService.normalize(chosen.name()), date));
+            boolean suggestedBefore = group.stream().anyMatch(c ->
+                    (c.artistId() != null && suggestedIds.contains(c.artistId()))
+                            || ArtistMatchService.nameKeys(c.name()).stream().anyMatch(suggestedNames::contains));
+            if (!suggestedBefore) {
+                merged.add(chosen);
             }
+        }
+        for (ArtistCandidate artist : FestivalDiffService.newArtists(currentArtistIds, merged)) {
+            suggestions.add(lineupSuggestion(festivalId, artist, dates.get(ArtistMatchService.normalize(artist.name()))));
         }
         // 공지에는 보통 링크가 없어서, 이 공연에 이미 등록된 같은 예매처의 링크로 채운다
         Map<String, String> links = bookingLinks(festival, known);

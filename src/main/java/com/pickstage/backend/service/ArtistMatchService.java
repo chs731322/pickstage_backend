@@ -1,9 +1,13 @@
 package com.pickstage.backend.service;
 
 import java.text.Normalizer;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +36,29 @@ public class ArtistMatchService {
                 .replaceAll("\\s+", "")
                 .toLowerCase(Locale.ROOT);
         return n.length() > MAX_NAME_LENGTH ? n.substring(0, MAX_NAME_LENGTH) : n;
+    }
+
+    // "던말릭 (DON MALIK)"처럼 이름 뒤에 괄호로 다른 표기를 붙인 꼴
+    private static final Pattern WITH_PARENTHESES = Pattern.compile("^(.+?)\\s*[(（]([^()（）]+)[)）]$");
+
+    // 같은 사람인지 비교할 때 쓰는 열쇠들: 전체 표기, 괄호 앞, 괄호 안
+    static Set<String> nameKeys(String name) {
+        Set<String> keys = new LinkedHashSet<>();
+        if (name == null || name.isBlank()) {
+            return keys;
+        }
+        keys.add(normalize(name));
+        Matcher m = WITH_PARENTHESES.matcher(name.trim());
+        if (m.matches()) {
+            keys.add(normalize(m.group(1)));
+            keys.add(normalize(m.group(2)));
+        }
+        keys.remove("");
+        return keys;
+    }
+
+    private static boolean hasHangul(String text) {
+        return text.codePoints().anyMatch(c -> Character.UnicodeScript.of(c) == Character.UnicodeScript.HANGUL);
     }
 
     // 기존 아티스트 찾기. "PITTA(강형호)"처럼 괄호가 붙은 표기는 전체 -> 괄호 앞 -> 괄호 안 순서로 시도
@@ -83,6 +110,13 @@ public class ArtistMatchService {
         }
 
         String trimmed = name.trim();
+        String englishName = null;
+        // 한글·영문을 함께 적은 이름은 괄호를 떼고 만든다 ("스카이민혁 (Skyminhyuk)" -> 이름 스카이민혁, 영문명 Skyminhyuk)
+        Matcher m = WITH_PARENTHESES.matcher(trimmed);
+        if (m.matches() && hasHangul(m.group(1)) != hasHangul(m.group(2))) {
+            trimmed = m.group(1).trim();
+            englishName = hasHangul(trimmed) ? m.group(2).trim() : null;
+        }
         if (trimmed.length() > MAX_NAME_LENGTH) {
             trimmed = trimmed.substring(0, MAX_NAME_LENGTH);
         }
@@ -96,6 +130,7 @@ public class ArtistMatchService {
         return artistRepository.save(Artist.builder()
                 .name(trimmed)
                 .normalizedName(normalize(trimmed))
+                .englishName(englishName)
                 .artistType("band")
                 .build());
     }
