@@ -1,5 +1,10 @@
 package com.pickstage.backend.service;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Comparator;
+import java.util.List;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -13,6 +18,7 @@ import com.pickstage.backend.dto.VenueImageInfo;
 import com.pickstage.backend.dto.VenueListResponse;
 import com.pickstage.backend.dto.VenueReviewInfo;
 import com.pickstage.backend.dto.VenueUpcomingConcertInfo;
+import com.pickstage.backend.entity.Festival;
 import com.pickstage.backend.entity.Venue;
 import com.pickstage.backend.repository.FestivalRepository;
 import com.pickstage.backend.repository.VenueReviewRepository;
@@ -70,21 +76,49 @@ public class VenueService {
         } else {
             // 기본: 공연이 많이 열리는 공연장부터
             Pageable pageable = PageRequest.of(page, size);
-            venues = venueRepository.findByFiltersOrderByFestivalCountDesc(region, keyword,
-                    java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")), pageable);
+            venues = venueRepository.findByFiltersOrderByFestivalCountDesc(region, keyword, today(), pageable);
         }
 
-        Page<VenueListResponse> content = venues.map(venue -> VenueListResponse.builder()
-                .id(venue.getId())
-                .name(venue.getName())
-                .address(venue.getAddress())
-                .region(venue.getRegion())
-                .image(venueImageRepository.findFirstByVenueIdOrderBySortOrderAsc(venue.getId())
-                        .map(image -> image.getImageUrl())
-                        .orElse(null))
-                .build());
+        // 예정 공연을 한 번에 읽어 두고 공연장별로 나눠 담는다 (공연장마다 다시 묻지 않는다)
+        List<Festival> upcoming = festivalRepository.findByEndDateGreaterThanEqual(today());
+
+        Page<VenueListResponse> content = venues.map(venue -> {
+            List<Festival> shows = showsAt(venue, upcoming);
+            Festival next = shows.isEmpty() ? null : shows.get(0);
+            return VenueListResponse.builder()
+                    .id(venue.getId())
+                    .name(venue.getName())
+                    .address(venue.getAddress())
+                    .region(venue.getRegion())
+                    .image(venueImageRepository.findFirstByVenueIdOrderBySortOrderAsc(venue.getId())
+                            .map(image -> image.getImageUrl())
+                            .orElse(null))
+                    .upcomingCount(shows.size())
+                    .nextTitle(next == null ? null : next.getTitle())
+                    .nextStartDate(next == null ? null : next.getStartDate())
+                    .posters(shows.stream()
+                            .map(Festival::getPosterUrl)
+                            .filter(url -> url != null && !url.isBlank())
+                            .limit(3)
+                            .toList())
+                    .build();
+        });
 
         return PageResponse.of(content);
+    }
+
+    // 이 공연장의 예정 공연, 가까운 날짜부터. 공연장 id가 아직 연결되지 않은 공연은 이름이 같으면 포함한다
+    private static List<Festival> showsAt(Venue venue, List<Festival> upcoming) {
+        return upcoming.stream()
+                .filter(festival -> festival.getVenue() != null
+                        ? venue.getId().equals(festival.getVenue().getId())
+                        : venue.getName() != null && venue.getName().equals(festival.getVenueName()))
+                .sorted(Comparator.comparing(Festival::getStartDate, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+    }
+
+    private static LocalDate today() {
+        return LocalDate.now(ZoneId.of("Asia/Seoul"));
     }
 
     // 공연장 상세 조회 (로그인했다면, 내가 차단한 사용자의 후기는 뺀다)
