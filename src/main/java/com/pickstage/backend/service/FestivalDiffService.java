@@ -85,7 +85,7 @@ public class FestivalDiffService {
 
     // 같은 티켓을 다르게 적어도 하나로 본다: "일반 양일권" = "2일권", "1일 입장권" = "일일권", "전석" = "일반"
     static String labelKey(String label) {
-        return ArtistMatchService.normalize(label)
+        return ArtistMatchService.normalize(TicketPageService.withoutPriceMenuText(label))
                 .replaceAll("[()\\[\\]·\\-_/]", "")
                 .replace("양일", "2일")
                 .replace("일일", "1일")

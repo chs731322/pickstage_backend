@@ -153,6 +153,13 @@ public class TicketPageService {
         }
     }
 
+    // 가격표 옆의 "가격 상세보기" 같은 버튼 글자. 권종 이름 앞에 붙어 들어와 같은 티켓이 두 번 생겼다
+    private static final Pattern PRICE_MENU_TEXT = Pattern.compile("가격\\s*(상세|전체)\\s*보기");
+
+    static String withoutPriceMenuText(String text) {
+        return text == null ? null : PRICE_MENU_TEXT.matcher(text).replaceAll("").trim();
+    }
+
     // 스크립트·스타일을 빼고 태그를 줄바꿈으로 바꿔 사람이 읽는 글자만 남긴다
     static String htmlToText(String html) {
         if (html == null) {
@@ -165,6 +172,7 @@ public class TicketPageService {
                 .replaceAll("(?s)<[^>]+>", " ")
                 .replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
                 .replace("&quot;", "\"").replace("&#39;", "'").replace("&middot;", "·");
+        text = withoutPriceMenuText(text);
         text = text.replaceAll("[ \\t\\u00A0]+", " ").replaceAll("\\s*\\n\\s*", "\n").replaceAll("\\n{2,}", "\n").trim();
         return text.length() > MAX_TEXT_CHARS ? text.substring(0, MAX_TEXT_CHARS) : text;
     }

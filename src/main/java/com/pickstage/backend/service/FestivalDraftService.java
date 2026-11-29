@@ -363,7 +363,8 @@ public class FestivalDraftService {
             if ((vendor == null || vendor.isBlank()) && url != null) {
                 vendor = TicketPageService.vendorNameOf(url);
             }
-            String label = t.getLabel();
+            // 붙여넣은 글에는 버튼 글자가 섞여 있을 수 있어서 권종 이름에서도 뺀다
+            String label = TicketPageService.withoutPriceMenuText(t.getLabel());
             if ((label == null || label.isBlank()) && (t.getPrice() != null || url != null)) {
                 label = "일반";
             }
