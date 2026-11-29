@@ -3,7 +3,6 @@ package com.pickstage.backend.service;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import com.pickstage.backend.repository.VenueRepository;
 import com.pickstage.backend.repository.VenueImageRepository;
@@ -69,8 +68,10 @@ public class VenueService {
             Pageable pageable = PageRequest.of(page, size);
             venues = venueRepository.findByFiltersOrderByReviewCountDesc(region, keyword, pageable);
         } else {
-            Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-            venues = venueRepository.findByFilters(region, keyword, pageable);
+            // 기본: 공연이 많이 열리는 공연장부터
+            Pageable pageable = PageRequest.of(page, size);
+            venues = venueRepository.findByFiltersOrderByFestivalCountDesc(region, keyword,
+                    java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")), pageable);
         }
 
         Page<VenueListResponse> content = venues.map(venue -> VenueListResponse.builder()
