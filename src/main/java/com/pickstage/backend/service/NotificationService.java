@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -149,6 +150,9 @@ public class NotificationService {
         List<Notification> createdNotifications = new ArrayList<>();
 
         for (Festival festival : festivalRepository.findByStartDate(today)) {
+            if (festival.isCancelled()) {
+                continue;
+            }
             Set<Long> alreadyNotified = new HashSet<>();
             for (Notification existing : notificationRepository.findByFestivalIdAndType(
                     festival.getId(), Notification.Type.concert_day)) {
@@ -179,6 +183,48 @@ public class NotificationService {
         return created;
     }
 
+    // 공연 취소 알림: 제목에 "[개최 취소]"가 붙은 공연을 찜했거나 알림을 예약해 둔 사용자에게 한 번 보낸다.
+    // SQL로 표시하든 관리자 화면에서 제목을 고치든 똑같이 잡히도록, 스케줄러가 제목을 확인한다.
+    @Transactional
+    public int createCancellationNotifications(LocalDate today) {
+        LocalDateTime now = LocalDateTime.now();
+        List<Notification> created = new ArrayList<>();
+
+        for (Festival festival : festivalRepository.findByTitleStartingWithAndEndDateGreaterThanEqual(
+                Festival.CANCELLED_PREFIX, today)) {
+            // 예약해 둔 티켓 오픈·사용자 지정 알림은 보내지 않고 지운다
+            List<Notification> pending = notificationRepository.findByFestivalIdAndIsSentFalse(festival.getId());
+            Set<Long> userIds = new LinkedHashSet<>();
+            pending.forEach(notification -> userIds.add(notification.getUserId()));
+            notificationRepository.deleteAll(pending);
+
+            // 한 공연에 한 번만 보낸다 (취소 표시를 본 뒤에 찜한 사람에게는 보내지 않는다)
+            if (notificationRepository.existsByFestivalIdAndType(festival.getId(), Notification.Type.cancelled)) {
+                continue;
+            }
+            bookmarkRepository.findByFestivalId(festival.getId())
+                    .forEach(bookmark -> userIds.add(bookmark.getUserId()));
+
+            String name = festival.getTitle().substring(Festival.CANCELLED_PREFIX.length()).trim();
+            for (Long userId : userIds) {
+                created.add(notificationRepository.save(Notification.builder()
+                        .userId(userId)
+                        .festivalId(festival.getId())
+                        .type(Notification.Type.cancelled)
+                        .title("공연 취소 알림")
+                        .message(name + " 공연이 취소되었어요. 예매하셨다면 예매처의 환불 안내를 확인해 주세요.")
+                        .isSent(true)
+                        .isRead(false)
+                        .scheduledAt(now)
+                        .sentAt(now)
+                        .createdAt(now)
+                        .build()));
+            }
+        }
+        pushService.pushAfterCommit(created);
+        return created.size();
+    }
+
     // 사용자 지정 알림 만들기: 원하는 시각에 공연 알림을 받는다
     @Transactional
     public CustomNotificationItem createCustomNotification(Long userId, CustomNotificationRequest request) {
@@ -187,6 +233,9 @@ public class NotificationService {
         }
         Festival festival = festivalRepository.findById(request.getFestivalId())
                 .orElseThrow(() -> new IllegalStateException("존재하지 않는 공연입니다."));
+        if (festival.isCancelled()) {
+            throw new IllegalArgumentException("취소된 공연에는 알림을 설정할 수 없어요.");
+        }
 
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime scheduledAt = request.getScheduledAt().withSecond(0).withNano(0);

@@ -25,6 +25,8 @@ public interface FestivalRepository extends JpaRepository<Festival, Long> {
                         "(:openAfter IS NULL OR f.ticketOpenDate > :openAfter) AND " +
                         "(:openBefore IS NULL OR f.ticketOpenDate <= :openBefore) AND " +
                         "(:endAfter IS NULL OR f.endDate >= :endAfter) AND " +
+                        // 예정 공연만 볼 때(메인 배너, 티켓 오픈 일정 등)는 취소된 공연을 뺀다. 검색·달력·상세에서는 계속 보인다
+                        "(:endAfter IS NULL OR f.title NOT LIKE '[개최 취소]%') AND " +
                         "(:dateFrom IS NULL OR f.endDate >= :dateFrom) AND " +
                         "(:dateTo IS NULL OR f.startDate <= :dateTo) AND " +
                         "(:outdoor = false OR (f.venueName LIKE '%공원%' OR f.venueName LIKE '%해변%' OR f.venueName LIKE '%해수욕장%' OR f.venueName LIKE '%광장%' OR f.venueName LIKE '%섬%' OR f.venueName LIKE '%잔디%' OR f.venueName LIKE '%운동장%' OR f.venueName LIKE '%경기장%' OR f.venueName LIKE '%평화누리%' OR f.venueName LIKE '%마당%' OR f.venueName LIKE '%야외%' OR f.venueName LIKE '%캠핑%'))")
@@ -43,6 +45,9 @@ public interface FestivalRepository extends JpaRepository<Festival, Long> {
 
         // 공연 당일 알림용: 오늘 시작하는 공연
         List<Festival> findByStartDate(LocalDate startDate);
+
+        // 공연 취소 알림용: 제목에 취소 표시가 있고 아직 끝나지 않은 공연
+        List<Festival> findByTitleStartingWithAndEndDateGreaterThanEqual(String prefix, LocalDate today);
 
         // 정보 갱신 자동 확인용: 아직 끝나지 않은 공연
         List<Festival> findByEndDateGreaterThanEqual(LocalDate today);

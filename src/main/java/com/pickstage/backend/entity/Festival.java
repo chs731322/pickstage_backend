@@ -14,6 +14,13 @@ import java.time.LocalDateTime;
 @Builder
 public class Festival {
 
+    // 취소 상태를 담는 칸이 따로 없어서, 제목 앞의 이 표시로 취소된 공연을 구분한다
+    public static final String CANCELLED_PREFIX = "[개최 취소]";
+
+    public boolean isCancelled() {
+        return title != null && title.startsWith(CANCELLED_PREFIX);
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "festival_id")

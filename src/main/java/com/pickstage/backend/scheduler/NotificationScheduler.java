@@ -1,5 +1,6 @@
 package com.pickstage.backend.scheduler;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
@@ -39,6 +40,12 @@ public class NotificationScheduler {
             return;
         }
         notificationService.createConcertDayNotifications(now.toLocalDate());
+    }
+
+    // 10분마다 확인해서, 취소 표시가 새로 붙은 공연의 알림을 보낸다
+    @Scheduled(fixedRate = 600000)
+    public void sendCancellationNotifications() {
+        notificationService.createCancellationNotifications(LocalDate.now());
     }
 
     // 1분마다 발송 시각이 지난 미발송 알림을 발송 처리

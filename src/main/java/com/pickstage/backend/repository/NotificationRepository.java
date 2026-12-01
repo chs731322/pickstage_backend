@@ -36,6 +36,12 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     List<Notification> findByUserIdAndFestivalIdAndTypeAndIsSentFalseOrderByScheduledAtAsc(
             Long userId, Long festivalId, Notification.Type type);
 
+    // 공연 취소 알림을 이미 보냈는지
+    boolean existsByFestivalIdAndType(Long festivalId, Notification.Type type);
+
+    // 취소된 공연에 예약돼 있던(발송 전) 알림
+    List<Notification> findByFestivalIdAndIsSentFalse(Long festivalId);
+
     // 관리자 공연 삭제 시 해당 공연 관련 알림 일괄 삭제
     void deleteByFestivalId(Long festivalId);
 

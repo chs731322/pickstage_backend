@@ -139,4 +139,51 @@ class NotificationPushHookTest {
         assertTrue(due2.isSent());
         assertEquals(List.of(due1, due2), pushed());
     }
+
+    @Test
+    void 취소된_공연은_찜하거나_알림을_예약한_사람에게_한_번_알린다() {
+        LocalDate today = LocalDate.of(2026, 12, 1);
+        Festival festival = Festival.builder().id(7L).title("[개최 취소] 락페").build();
+        when(festivalRepository.findByTitleStartingWithAndEndDateGreaterThanEqual(Festival.CANCELLED_PREFIX, today))
+                .thenReturn(List.of(festival));
+        List<Notification> pending = List.of(
+                Notification.builder().userId(4L).festivalId(7L).type(Notification.Type.custom).build());
+        when(notificationRepository.findByFestivalIdAndIsSentFalse(7L)).thenReturn(pending);
+        when(bookmarkRepository.findByFestivalId(7L)).thenReturn(List.of(
+                Bookmark.builder().userId(1L).festivalId(7L).build(),
+                Bookmark.builder().userId(4L).festivalId(7L).build()));
+
+        assertEquals(2, service.createCancellationNotifications(today));
+
+        verify(notificationRepository).deleteAll(pending);
+        List<Notification> sent = pushed();
+        assertEquals(List.of(4L, 1L), sent.stream().map(Notification::getUserId).toList());
+        for (Notification notification : sent) {
+            assertEquals(Notification.Type.cancelled, notification.getType());
+            assertTrue(notification.isSent());
+            assertTrue(notification.getMessage().startsWith("락페 공연이 취소되었어요."));
+        }
+    }
+
+    @Test
+    void 이미_취소를_알린_공연은_다시_보내지_않는다() {
+        LocalDate today = LocalDate.of(2026, 12, 1);
+        Festival festival = Festival.builder().id(7L).title("[개최 취소] 락페").build();
+        when(festivalRepository.findByTitleStartingWithAndEndDateGreaterThanEqual(Festival.CANCELLED_PREFIX, today))
+                .thenReturn(List.of(festival));
+        when(notificationRepository.existsByFestivalIdAndType(7L, Notification.Type.cancelled)).thenReturn(true);
+
+        assertEquals(0, service.createCancellationNotifications(today));
+        verify(notificationRepository, never()).save(any(Notification.class));
+    }
+
+    @Test
+    void 취소된_공연은_당일_알림을_보내지_않는다() {
+        LocalDate today = LocalDate.of(2026, 12, 26);
+        when(festivalRepository.findByStartDate(today)).thenReturn(List.of(
+                Festival.builder().id(7L).title("[개최 취소] 락페").startDate(today).build()));
+
+        assertEquals(0, service.createConcertDayNotifications(today));
+        verify(notificationRepository, never()).save(any(Notification.class));
+    }
 }

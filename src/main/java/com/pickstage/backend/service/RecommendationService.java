@@ -36,7 +36,10 @@ public class RecommendationService {
 
         // 2. 관심 아티스트가 라인업에 있고 아직 안 끝난 공연의 festival_artists row 전부
         List<FestivalArtist> matches = festivalArtistRepository
-                .findByArtist_IdInAndFestival_EndDateGreaterThanEqual(interestedArtistIds, LocalDate.now());
+                .findByArtist_IdInAndFestival_EndDateGreaterThanEqual(interestedArtistIds, LocalDate.now())
+                .stream()
+                .filter(match -> !match.getFestival().isCancelled())
+                .toList();
 
         // 3. 같은 공연끼리 묶기 (Festival -> 그 공연에 매칭된 FestivalArtist 목록)
         Map<Festival, List<FestivalArtist>> groupedByFestival = matches.stream()
