@@ -122,9 +122,9 @@ public class FestivalUpdateSuggestionService {
     private List<FestivalUpdateSuggestion> saveNew(Festival festival, List<ArtistCandidate> candidates,
             Map<String, LocalDate> dates, List<TicketDraft> tickets) {
         Long festivalId = festival.getId();
-        Set<Long> currentArtistIds = festivalArtistRepository.findByFestivalId(festivalId).stream()
-                .map(link -> link.getArtist().getId())
-                .collect(Collectors.toSet());
+        List<FestivalArtist> lineup = festivalArtistRepository.findByFestivalId(festivalId);
+        Set<Long> currentArtistIds = artistIds(lineup);
+        Set<String> currentKeys = FestivalDiffService.lineupKeys(lineup);
 
         List<FestivalUpdateSuggestion> already = suggestionRepository.findByFestivalIdAndStatusIn(festivalId,
                 List.of(Status.PENDING, Status.REJECTED));
@@ -169,6 +169,9 @@ public class FestivalUpdateSuggestionService {
             }
         }
         for (ArtistCandidate artist : FestivalDiffService.newArtists(currentArtistIds, merged)) {
+            if (FestivalDiffService.isInLineup(currentArtistIds, currentKeys, artist.artistId(), artist.name())) {
+                continue;
+            }
             suggestions.add(lineupSuggestion(festivalId, artist, dates.get(ArtistMatchService.normalize(artist.name()))));
         }
         // 공지에는 보통 링크가 없어서, 이 공연에 이미 등록된 같은 예매처의 링크로 채운다
@@ -213,8 +216,12 @@ public class FestivalUpdateSuggestionService {
         festivalRepository
                 .findAllById(suggestions.stream().map(FestivalUpdateSuggestion::getFestivalId).distinct().toList())
                 .forEach(festival -> festivals.put(festival.getId(), festival));
+        // 제안한 뒤에 라인업에 들어간 아티스트는 대기 목록에서 뺀다
+        Set<Long> registered = status == Status.PENDING ? alreadyInLineup(suggestions) : Set.of();
+
         // 비교 화면의 묶음 제목에 쓰도록 공연 기간도 함께 보낸다
         return suggestions.stream()
+                .filter(s -> !registered.contains(s.getId()))
                 .map(s -> {
                     Festival festival = festivals.get(s.getFestivalId());
                     return FestivalUpdateSuggestionResponse.of(s, festival == null ? null : festival.getTitle()).toBuilder()
@@ -223,6 +230,35 @@ public class FestivalUpdateSuggestionService {
                             .build();
                 })
                 .toList();
+    }
+
+    // 라인업 제안 중에서 그 공연에 이미 있는 아티스트를 가리키는 것의 id
+    private Set<Long> alreadyInLineup(List<FestivalUpdateSuggestion> suggestions) {
+        Map<Long, List<FestivalUpdateSuggestion>> byFestival = suggestions.stream()
+                .filter(s -> s.getType() == Type.LINEUP)
+                .collect(Collectors.groupingBy(FestivalUpdateSuggestion::getFestivalId));
+
+        Set<Long> result = new HashSet<>();
+        byFestival.forEach((festivalId, items) -> {
+            List<FestivalArtist> lineup = festivalArtistRepository.findByFestivalId(festivalId);
+            Set<Long> ids = artistIds(lineup);
+            Set<String> keys = FestivalDiffService.lineupKeys(lineup);
+            for (FestivalUpdateSuggestion s : items) {
+                // 별칭으로만 이어지는 이름("블랙넛" -> Black Nut)은 아티스트를 찾아서 id 로 비교한다
+                boolean found = FestivalDiffService.isInLineup(ids, keys, s.getArtistId(), s.getArtistName())
+                        || artistMatchService.find(s.getArtistName())
+                                .map(artist -> ids.contains(artist.getId()))
+                                .orElse(false);
+                if (found) {
+                    result.add(s.getId());
+                }
+            }
+        });
+        return result;
+    }
+
+    private static Set<Long> artistIds(List<FestivalArtist> lineup) {
+        return lineup.stream().map(link -> link.getArtist().getId()).collect(Collectors.toSet());
     }
 
     @Transactional

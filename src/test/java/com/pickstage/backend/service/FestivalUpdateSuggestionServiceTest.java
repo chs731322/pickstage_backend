@@ -324,4 +324,27 @@ class FestivalUpdateSuggestionServiceTest {
         assertThrows(IllegalStateException.class, () -> service.approve(ADMIN, 5L, 77L));
         assertEquals(Status.PENDING, suggestion.getStatus());
     }
+
+    @Test
+    void 제안한_뒤에_라인업에_들어간_아티스트는_대기_목록에서_뺀다() {
+        when(lineup.findByFestivalId(FESTIVAL)).thenReturn(List.of(
+                FestivalArtist.builder().artist(Artist.builder().id(2L).name("수퍼비 (SUPERBEE)").build()).build(),
+                FestivalArtist.builder().artist(Artist.builder().id(3L).name("Black Nut").build()).build()));
+        when(artists.find("블랙넛")).thenReturn(Optional.of(Artist.builder().id(3L).name("Black Nut").build()));
+        when(suggestions.findByStatusOrderByCreatedAtDesc(Status.PENDING)).thenReturn(List.of(
+                pendingArtist(100L, "수퍼비"),
+                pendingArtist(101L, "블랙넛"),
+                pendingArtist(102L, "스윙스")));
+        when(festivals.findAllById(any())).thenReturn(List.of(festival()));
+
+        var result = service.getSuggestions(ADMIN, Status.PENDING);
+
+        assertEquals(1, result.size());
+        assertEquals("스윙스", result.get(0).getArtistName());
+    }
+
+    private static FestivalUpdateSuggestion pendingArtist(Long id, String name) {
+        return FestivalUpdateSuggestion.builder().id(id).festivalId(FESTIVAL).type(Type.LINEUP)
+                .status(Status.PENDING).artistName(name).build();
+    }
 }

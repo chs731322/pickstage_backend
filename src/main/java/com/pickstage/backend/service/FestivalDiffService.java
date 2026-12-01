@@ -6,6 +6,7 @@ import java.util.Set;
 import java.util.HashSet;
 
 import com.pickstage.backend.dto.FestivalDraftResponse.TicketDraft;
+import com.pickstage.backend.entity.FestivalArtist;
 import com.pickstage.backend.entity.FestivalTicket;
 
 public class FestivalDiffService {
@@ -25,6 +26,24 @@ public class FestivalDiffService {
             }
         }
         return result;
+    }
+
+    // 라인업에 이미 있는 아티스트의 이름 열쇠 (이름·영문명, 괄호 앞뒤 포함)
+    static Set<String> lineupKeys(List<FestivalArtist> lineup) {
+        Set<String> keys = new HashSet<>();
+        for (FestivalArtist link : lineup) {
+            keys.addAll(ArtistMatchService.nameKeys(link.getArtist().getName()));
+            keys.addAll(ArtistMatchService.nameKeys(link.getArtist().getEnglishName()));
+        }
+        return keys;
+    }
+
+    // 이미 라인업에 있는 사람인지: id 가 같거나, 이름 표기 중 하나가 겹친다 ("수퍼비" = "수퍼비 (SUPERBEE)")
+    static boolean isInLineup(Set<Long> currentIds, Set<String> currentKeys, Long artistId, String name) {
+        if (artistId != null && currentIds.contains(artistId)) {
+            return true;
+        }
+        return ArtistMatchService.nameKeys(name).stream().anyMatch(currentKeys::contains);
     }
 
     // 같은 사람을 다르게 적은 후보를 하나로 합친다.
