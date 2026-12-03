@@ -75,4 +75,22 @@ class FestivalDraftLineupTest {
         org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("이날치(LEENALCHI)"),
                 FestivalDraftService.splitLineupName("이날치(LEENALCHI)"));
     }
+
+    @Test
+    void 이름_뒤_별표_설명은_떼고_무대_이름_줄과_DJ_제목은_이름으로_넣지_않는다() {
+        assertEquals(List.of("58D"), FestivalDraftService.splitLineupName("58D *대전음악창작소"));
+        assertEquals(List.of("58D"), FestivalDraftService.splitLineupName("58D ※ 대전음악창작소 소속"));
+        assertTrue(FestivalDraftService.splitLineupName("▪𝙑𝙄𝙑𝙄𝘿 𝙋𝙇𝘼𝙉𝙀𝙏 𝟮𝟳").isEmpty());
+        assertTrue(FestivalDraftService.splitLineupName("◖ 𝙒𝙃𝙄𝙏𝙀𝙈𝙊𝙊𝙉 𝙇𝙊𝙐𝙉𝙂𝙀").isEmpty());
+        assertTrue(FestivalDraftService.splitLineupName("♬ 𝘿𝙅").isEmpty());
+        assertTrue(FestivalDraftService.splitLineupName("▪ 메인 스테이지").isEmpty());
+    }
+
+    @Test
+    void 장식_기호가_붙은_아티스트_이름은_기호만_떼고_남긴다() {
+        assertEquals(List.of("혁오", "실리카겔"), FestivalDraftService.splitLineupName("▪ 혁오\n♬ 실리카겔"));
+        assertEquals(List.of("Planet Zone"), FestivalDraftService.splitLineupName("Planet Zone"));
+        assertEquals(List.of("(여자)아이들"), FestivalDraftService.splitLineupName("(여자)아이들"));
+        assertEquals(List.of("[Alexandros]"), FestivalDraftService.splitLineupName("[Alexandros]"));
+    }
 }

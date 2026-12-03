@@ -214,6 +214,7 @@ public class FestivalDraftService {
         sb.append("  밴드·그룹은 팀 이름 하나만 넣고 멤버 개인 이름은 절대 넣지 마. 멤버가 '팀명(멤버, 멤버)'처럼 함께 적혀 있거나 '출연진'에 개인 이름이 나열돼 있어도, 그 사람들이 한 팀의 멤버면 팀 이름만 써.\n");
         sb.append("  lineup 배열의 항목 하나에는 아티스트 한 팀(한 명) 이름만 넣어. 쉼표·슬래시·줄바꿈·점으로 나열된 이름은 반드시 각각 별도 항목으로 나눠서 넣고, 나열된 문장 전체를 한 항목에 넣지 마.\n");
         sb.append("  '1차 라인업', '2차 라인업', '라인업', '출연진' 같은 제목·안내 문구는 아티스트 이름이 아니니까 빼.\n");
+        sb.append("  'VIVID PLANET', 'LOUNGE'처럼 무대·구역 이름이 제목으로 적힌 줄, 'DJ' 같은 구분 제목, 이름 뒤에 *나 ※로 붙은 설명(예: '58D *대전음악창작소'의 '*대전음악창작소')은 이름이 아니니까 빼고, 아티스트 이름만 넣어.\n");
         sb.append("  날짜별 라인업이면 performanceDate에 그 날짜를, 모르면 null을 넣어.\n\n");
         if (text != null) {
             sb.append("[자료 텍스트]\n").append(text).append("\n");
@@ -399,7 +400,13 @@ public class FestivalDraftService {
     // "이름 (@인스타계정)" 꼬리표와 끝에 붙은 이모지(🆕 등)
     private static final java.util.regex.Pattern LINEUP_ACCOUNT_TAG = java.util.regex.Pattern.compile("\\s*[(（]\\s*@[^)）]*[)）]");
     private static final java.util.regex.Pattern LINEUP_TRAILING_SYMBOLS = java.util.regex.Pattern.compile("[\\s\\p{So}\\p{Cs}\\uFE0F]+$");
-    private static final Set<String> LINEUP_FILLER = Set.of("등", "외", "tba", "tbd", "추후공개", "추후공지", "미정", "라인업");
+    private static final Set<String> LINEUP_FILLER = Set.of("등", "외", "tba", "tbd", "추후공개", "추후공지", "미정", "라인업",
+            "dj", "djs", "guest", "게스트", "andmore");
+    // 이름 뒤에 "*"나 "※"로 붙은 설명 ("58D *대전음악창작소" -> "58D")
+    private static final java.util.regex.Pattern LINEUP_NOTE = java.util.regex.Pattern.compile("\\s+[*※].*$");
+    // 앞에 ▪ ◖ ♬ 같은 기호가 붙은 줄이 무대·구역 이름이면 아티스트가 아니다 ("▪VIVID PLANET 27", "◖ WHITEMOON LOUNGE")
+    private static final java.util.regex.Pattern LINEUP_STAGE_HEADING = java.util.regex.Pattern.compile(
+            "(?i)^.*\\b(stage|lounge|planet|zone|floor)\\b\\s*\\d*$|^.*(스테이지|라운지|구역)\\s*\\d*$");
 
     // 한 항목에 나열 문장이 통째로 들어온 경우를 아티스트 이름 단위로 나눈다.
     // 쉼표가 정확히 하나뿐이고 한글이 없는 이름(예: "Earth, Wind & Fire")은 한 팀 이름일 수 있어 나누지 않는다.
@@ -417,11 +424,16 @@ public class FestivalDraftService {
         List<String> names = new ArrayList<>();
         for (String part : parts) {
             String name = part.replaceFirst("^[\\s•·\\-–*▶▷]+", "");
+            // 글머리 대신 붙은 장식 기호(▪ ◖ ♬ 등)는 떼고, 기호가 있었다는 것만 기억한다
+            boolean decorated = name.codePoints().findFirst().stream().anyMatch(c -> Character.getType(c) == Character.OTHER_SYMBOL);
+            name = name.replaceFirst("^[\\s\\p{So}\\uFE0F]+", "");
+            name = LINEUP_NOTE.matcher(name).replaceFirst("");
             name = LINEUP_TRAILING_SYMBOLS.matcher(LINEUP_ACCOUNT_TAG.matcher(name).replaceAll("")).replaceFirst("").trim();
             // 포스터의 장식 문자(𝟭𝟮.𝟯𝟭 𝙏𝙃𝙐 등)도 날짜·안내 문구로 걸러지도록, 검사만 호환 정규화(NFKC) 문자열로 한다
             String compat = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFKC).trim();
             String filler = compat.replaceAll("\\s+", "").toLowerCase();
-            if (!name.isEmpty() && !LINEUP_FILLER.contains(filler) && !LINEUP_DATE_HEADING.matcher(compat).matches()) {
+            if (!name.isEmpty() && !LINEUP_FILLER.contains(filler) && !LINEUP_DATE_HEADING.matcher(compat).matches()
+                    && !(decorated && LINEUP_STAGE_HEADING.matcher(compat).matches())) {
                 names.add(name);
             }
         }
