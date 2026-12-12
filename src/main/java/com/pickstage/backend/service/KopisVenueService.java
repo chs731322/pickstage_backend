@@ -38,6 +38,11 @@ public class KopisVenueService {
     @Value("${kopis.api-key:}")
     private String apiKey;
 
+
+    @Value("${kopis.base-url:http://kopis.or.kr/openApi/restful}")
+
+    private String baseUrl = BASE_URL;
+
     public KopisVenueService() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(5000);
@@ -108,7 +113,7 @@ public class KopisVenueService {
     }
 
     private String get(String path, String... queryPairs) {
-        StringBuilder uri = new StringBuilder(BASE_URL).append(path).append("?service={service}");
+        StringBuilder uri = new StringBuilder(baseUrl).append(path).append("?service={service}");
         List<Object> vars = new ArrayList<>();
         vars.add(apiKey);
         for (int i = 0; i + 1 < queryPairs.length; i += 2) {

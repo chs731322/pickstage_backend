@@ -40,6 +40,7 @@ class FestivalUpdateScannerTest {
     private TicketPageService pages;
     private FestivalDraftService drafts;
     private FestivalUpdateScanner scanner;
+    private FestivalDiscoveryService discovery;
 
     @BeforeEach
     void setUp() {
@@ -53,6 +54,7 @@ class FestivalUpdateScannerTest {
         webPush = mock(WebPushService.class);
         pages = mock(TicketPageService.class);
         drafts = mock(FestivalDraftService.class);
+        discovery = mock(FestivalDiscoveryService.class);
         scanner = scanner(false);
 
         when(kopis.isConfigured()).thenReturn(true);
@@ -70,7 +72,7 @@ class FestivalUpdateScannerTest {
 
     private FestivalUpdateScanner scanner(boolean melonEnabled) {
         return new FestivalUpdateScanner(festivals, users, kopis, suggestions, email, notifier, push, webPush, pages, drafts,
-                melonEnabled, "https://site", Runnable::run, 0);
+                discovery, melonEnabled, "https://site", Runnable::run, 0);
     }
 
     private void melonFestival() {

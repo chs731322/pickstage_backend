@@ -121,6 +121,93 @@ public class FestivalDraftService {
 
         Draft draft = toDraft(extracted, warnings);
         draft = withTicketFixes(draft, ticketPages, warnings);
+        return complete(draft, warnings);
+    }
+
+    // KOPIS 상세 정보로 만드는 초안 (AI를 쓰지 않는다). 출연진 칸이 비어 있으면 제목에서 찾은 아티스트를 넣는다.
+    @Transactional(readOnly = true)
+    public FestivalDraftResponse createDraftFromKopis(KopisPerformanceService.Detail detail, List<TicketDraft> tickets,
+            List<String> artistsInTitle) {
+        List<LineupRequest> lineup = new ArrayList<>();
+        Set<String> seen = new java.util.HashSet<>();
+        List<String> names = detail.performance().cast().isEmpty() ? artistsInTitle : detail.performance().cast();
+        for (String raw : names) {
+            for (String name : splitLineupName(raw)) {
+                if (seen.add(name.toLowerCase())) {
+                    lineup.add(new LineupRequest(name, null));
+                }
+            }
+        }
+        String region = regionOf(detail.area());
+        Draft draft = Draft.builder()
+                // KOPIS 제목 끝의 지역 표시 "[서울]" 은 뺀다
+                .title(detail.performance().title().replaceAll("\\s*\\[[^\\]]{1,6}\\]\\s*$", "").trim())
+                .venueName(chooseVenueName(detail.venueName(), region))
+                .region(region)
+                .startDate(detail.start())
+                .endDate(detail.end() == null ? detail.start() : detail.end())
+                .tickets(tickets)
+                .lineup(lineup)
+                .build();
+        List<String> warnings = new ArrayList<>();
+        warnings.add("KOPIS에서 가져온 정보예요. 티켓 오픈 일시·장르·설명은 KOPIS에 없으니 예매처에서 확인해 채워 주세요.");
+        return complete(draft, warnings);
+    }
+
+    // "서울특별시" -> "서울", "충청북도" -> "충북"
+    static String regionOf(String area) {
+        if (area == null || area.isBlank()) {
+            return null;
+        }
+        String text = area.trim()
+                .replaceFirst("^충청북", "충북").replaceFirst("^충청남", "충남")
+                .replaceFirst("^전라북", "전북").replaceFirst("^전라남", "전남")
+                .replaceFirst("^경상북", "경북").replaceFirst("^경상남", "경남");
+        return REGIONS.stream().filter(text::startsWith).findFirst().orElse(null);
+    }
+
+    // KOPIS 공연장 표기 "시설명 (공연장명)" 을 나눈다 -> [시설명, 공연장명]. 괄호가 없으면 [전체]
+    static List<String> venueNameParts(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        String text = raw.trim();
+        if (text.endsWith(")")) {
+            int depth = 0;
+            for (int i = text.length() - 1; i > 0; i--) {
+                char c = text.charAt(i);
+                depth += c == ')' ? 1 : c == '(' ? -1 : 0;
+                if (depth == 0) {
+                    String outer = text.substring(0, i).trim();
+                    String inner = text.substring(i + 1, text.length() - 1).trim();
+                    return outer.isEmpty() || inner.isEmpty() ? List.of(text) : List.of(outer, inner);
+                }
+            }
+        }
+        return List.of(text);
+    }
+
+    // 우리 공연장 목록에 더 잘 맞는 쪽을 쓰고, 둘 다 없으면 읽기 좋은 이름을 만든다
+    private String chooseVenueName(String raw, String region) {
+        List<String> parts = venueNameParts(raw);
+        if (parts.size() < 2) {
+            return parts.isEmpty() ? null : parts.get(0);
+        }
+        String outer = parts.get(0);
+        String inner = parts.get(1);
+        int outerScore = findVenueCandidates(outer, region).stream().mapToInt(VenueCandidate::getScore).findFirst().orElse(0);
+        int innerScore = findVenueCandidates(inner, region).stream().mapToInt(VenueCandidate::getScore).findFirst().orElse(0);
+        if (innerScore > outerScore) {
+            return inner;
+        }
+        if (outerScore > 0 || norm(outer).contains(norm(inner)) || inner.startsWith("구")) {
+            return outer;
+        }
+        return outer + " " + inner;
+    }
+
+    // 공연장·중복·아티스트 확인을 덧붙여 초안 응답을 만든다
+    private FestivalDraftResponse complete(Draft draft, List<String> warnings) {
         List<VenueCandidate> venueCandidates = findVenueCandidates(draft.getVenueName(), draft.getRegion());
         // 이름이 정확히 일치하는(점수 100 이상) 공연장이 있으면 자동 선택
         Long venueId = (!venueCandidates.isEmpty() && venueCandidates.get(0).getScore() >= 100)

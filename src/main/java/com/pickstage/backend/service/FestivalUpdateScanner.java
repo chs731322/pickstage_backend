@@ -27,6 +27,7 @@ import com.pickstage.backend.repository.FestivalRepository;
 import com.pickstage.backend.repository.UserRepository;
 
 // 하루 한 번 예정 공연을 확인해, 새 출연진·티켓·예매처가 있으면 제안으로 쌓고 관리자에게 알린다.
+// 우리 사이트에 없는 새 공연도 KOPIS에서 찾아 후보로 올린다 (FestivalDiscoveryService).
 // 공연에 바로 반영하지 않는다 (관리자 승인 필요).
 // - 멜론티켓 링크가 있는 공연: 환경 변수 APP_MELON_SCAN_ENABLED=true 일 때 그 예매 페이지를 읽는다.
 //   (멜론티켓 약관은 허락 없는 자동 수집을 금지하므로, 허락을 받은 동안에만 켠다)
@@ -40,7 +41,8 @@ public class FestivalUpdateScanner {
 
     // 마지막 확인 결과 (서버가 재시작되면 지워진다)
     public record Status(boolean configured, boolean running, LocalDateTime finishedAt,
-            int checked, int matched, int created, int failed, boolean melonEnabled, int melonChecked) {
+            int checked, int matched, int created, int failed, boolean melonEnabled, int melonChecked,
+            int discovered, boolean discoveryFailed) {
     }
 
     // 예매 페이지와 AI를 몰아서 부르지 않도록 쉬는 시간
@@ -61,6 +63,7 @@ public class FestivalUpdateScanner {
     private final PushService pushService;
     private final WebPushService webPushService;
     private final String frontendUrl;
+    private final FestivalDiscoveryService discoveryService;
     private final Executor executor;
     private final long pauseMillis;
 
@@ -70,23 +73,27 @@ public class FestivalUpdateScanner {
     private volatile int matched;
     private volatile int created;
     private volatile int failed;
+    private volatile int discovered;
+    private volatile boolean discoveryFailed;
 
     @Autowired
     public FestivalUpdateScanner(FestivalRepository festivalRepository, UserRepository userRepository,
             KopisPerformanceService kopis, FestivalUpdateSuggestionService suggestionService, EmailService emailService,
             ReportNotifier reportNotifier, PushService pushService, WebPushService webPushService, TicketPageService ticketPageService,
-            FestivalDraftService draftService, @Value("${APP_MELON_SCAN_ENABLED:false}") boolean melonEnabled,
+            FestivalDraftService draftService, FestivalDiscoveryService discoveryService,
+            @Value("${APP_MELON_SCAN_ENABLED:false}") boolean melonEnabled,
             @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl) {
         this(festivalRepository, userRepository, kopis, suggestionService, emailService, reportNotifier, pushService, webPushService,
-                ticketPageService, draftService, melonEnabled, frontendUrl, ForkJoinPool.commonPool(), 200);
+                ticketPageService, draftService, discoveryService, melonEnabled, frontendUrl, ForkJoinPool.commonPool(), 200);
     }
 
     // 테스트에서 바로 실행하고 쉬지 않도록 바꿀 때 쓴다
     FestivalUpdateScanner(FestivalRepository festivalRepository, UserRepository userRepository,
             KopisPerformanceService kopis, FestivalUpdateSuggestionService suggestionService, EmailService emailService,
             ReportNotifier reportNotifier, PushService pushService, WebPushService webPushService, TicketPageService ticketPageService,
-            FestivalDraftService draftService, boolean melonEnabled, String frontendUrl, Executor executor,
-            long pauseMillis) {
+            FestivalDraftService draftService, FestivalDiscoveryService discoveryService, boolean melonEnabled,
+            String frontendUrl, Executor executor, long pauseMillis) {
+        this.discoveryService = discoveryService;
         this.ticketPageService = ticketPageService;
         this.draftService = draftService;
         this.melonEnabled = melonEnabled;
@@ -123,7 +130,7 @@ public class FestivalUpdateScanner {
 
     private Status status() {
         return new Status(kopis.isConfigured() || melonEnabled, running.get(), finishedAt, checked, matched, created, failed,
-                melonEnabled, melonChecked);
+                melonEnabled, melonChecked, discovered, discoveryFailed);
     }
 
     // 이미 확인 중이면 아무것도 하지 않는다
@@ -149,6 +156,8 @@ public class FestivalUpdateScanner {
         created = 0;
         failed = 0;
         melonChecked = 0;
+        discovered = 0;
+        discoveryFailed = false;
         List<String> lines = new ArrayList<>();
         for (Festival festival : festivalRepository.findByEndDateGreaterThanEqual(LocalDate.now(KOREA))) {
             try {
@@ -163,8 +172,25 @@ public class FestivalUpdateScanner {
             }
         }
         log.info("공연 정보 자동 확인: {}건 확인, {}건 일치, 새 제안 {}건, 실패 {}건", checked, matched, created, failed);
+        discoverNewFestivals(lines);
         if (!lines.isEmpty()) {
             notifyAdmins(lines);
+        }
+    }
+
+    // 아직 없는 새 공연도 KOPIS에서 찾아 후보로 올린다
+    private void discoverNewFestivals(List<String> lines) {
+        if (!kopis.isConfigured()) {
+            return;
+        }
+        try {
+            FestivalDiscoveryService.Result result = discoveryService.discover();
+            discovered = result.added().size();
+            failed += result.failed();
+            result.added().forEach(c -> lines.add("새 공연: " + c.getTitle() + " (" + c.getStartDate() + ", " + c.getVenueName() + ")"));
+        } catch (Exception e) {
+            discoveryFailed = true;
+            log.warn("새 공연 찾기에 실패했어요: {}", e.getClass().getSimpleName());
         }
     }
 
