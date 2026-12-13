@@ -124,13 +124,15 @@ public class FestivalDraftService {
         return complete(draft, warnings);
     }
 
-    // KOPIS 상세 정보로 만드는 초안 (AI를 쓰지 않는다). 출연진 칸이 비어 있으면 제목에서 찾은 아티스트를 넣는다.
+    // KOPIS 상세 정보로 만드는 초안 (AI를 쓰지 않는다)
     @Transactional(readOnly = true)
     public FestivalDraftResponse createDraftFromKopis(KopisPerformanceService.Detail detail, List<TicketDraft> tickets,
             List<String> artistsInTitle) {
         List<LineupRequest> lineup = new ArrayList<>();
         Set<String> seen = new java.util.HashSet<>();
-        List<String> names = detail.performance().cast().isEmpty() ? artistsInTitle : detail.performance().cast();
+        List<String> cast = detail.performance().cast();
+        List<String> names = KopisLineup.pick(detail.performance().title(), cast, detail.festival(), artistsInTitle,
+                name -> artistMatchService.find(name).isPresent());
         for (String raw : names) {
             for (String name : splitLineupName(raw)) {
                 if (seen.add(name.toLowerCase())) {
@@ -151,6 +153,11 @@ public class FestivalDraftService {
                 .build();
         List<String> warnings = new ArrayList<>();
         warnings.add("KOPIS에서 가져온 정보예요. 티켓 오픈 일시·장르·설명은 KOPIS에 없으니 예매처에서 확인해 채워 주세요.");
+        if (!cast.isEmpty()) {
+            // 무엇을 넣고 뺐는지 관리자가 비교할 수 있게 원래 값을 보여준다
+            warnings.add("KOPIS 출연진 칸: " + String.join(", ", cast)
+                    + (names.equals(cast) ? " (멤버 이름이 섞여 있으면 팀 이름으로 고쳐 주세요)" : " (멤버 이름일 수 있어 라인업에는 그대로 넣지 않았어요)"));
+        }
         return complete(draft, warnings);
     }
 

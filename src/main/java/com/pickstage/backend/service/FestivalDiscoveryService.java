@@ -163,10 +163,9 @@ public class FestivalDiscoveryService {
         if (detail == null || detail.start() == null) {
             throw new IllegalStateException("KOPIS에서 공연 정보를 가져오지 못했어요. 잠시 후 다시 시도해 주세요.");
         }
-        List<String> matched = candidate.getMatchedArtists() == null ? List.of()
-                : List.of(candidate.getMatchedArtists().split(", "));
+        List<String> inTitle = ArtistTitleMatcher.artistsIn(detail.performance().title(), artistRepository.findAll());
         return new FestivalCandidateDraftResponse(candidate.getId(), detail.posterUrl(),
-                draftService.createDraftFromKopis(detail, FestivalUpdateScanner.toTickets(detail.performance()), matched));
+                draftService.createDraftFromKopis(detail, FestivalUpdateScanner.toTickets(detail.performance()), inTitle));
     }
 
     @Transactional
