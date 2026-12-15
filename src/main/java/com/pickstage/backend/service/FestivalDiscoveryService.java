@@ -29,7 +29,8 @@ import com.pickstage.backend.repository.FestivalTicketRepository;
 import com.pickstage.backend.repository.UserRepository;
 
 // 우리 사이트에 없는 새 공연을 KOPIS에서 찾아 후보로 쌓는다. 바로 등록하지 않는다.
-// 대중음악 공연이 너무 많아서, 축제이거나 우리 DB의 아티스트가 나오는 것만 남긴다.
+// 대중음악 공연이 너무 많아서, 축제이거나 우리 DB의 아티스트가 나오는 것만 남기고,
+// 재즈·트로트 같은 다루지 않는 장르와 이미 있는 공연과 같은 날 같은 공연장인 공연은 뺀다.
 @Service
 public class FestivalDiscoveryService {
 
@@ -94,6 +95,7 @@ public class FestivalDiscoveryService {
         Set<String> bookingUrls = bookingUrls(festivals);
         var artists = artistRepository.findAll();
 
+        List<FestivalCandidate> pending = new ArrayList<>(candidateRepository.findByStatusOrderByStartDateAsc(Status.PENDING));
         List<FestivalCandidate> added = new ArrayList<>();
         int failed = 0;
         int consecutive = 0;
@@ -103,6 +105,21 @@ public class FestivalDiscoveryService {
                 continue;
             }
             if (KopisPerformanceService.pickMatch(show.title(), show.start(), show.end(), ours).isPresent()) {
+                continue;
+            }
+            if (!DiscoveryScope.isInScope(show.title(), null)) {
+                skipped.add(show.id());
+                continue;
+            }
+            // 같은 날 같은 공연장에 이미 우리 공연이 있으면 같은 공연이다
+            if (ours.stream().anyMatch(f -> DiscoveryScope.sameSlot(show.start(), show.end(), show.venueName(),
+                    f.start(), f.end(), f.venueName()))) {
+                skipped.add(show.id());
+                continue;
+            }
+            // 이미 후보로 올라 있는 공연과 같은 날 같은 공연장이면 또 올리지 않는다
+            if (pending.stream().anyMatch(c -> DiscoveryScope.sameSlot(show.start(), show.end(), show.venueName(),
+                    c.getStartDate(), c.getEndDate(), c.getVenueName()))) {
                 continue;
             }
             try {
@@ -116,6 +133,10 @@ public class FestivalDiscoveryService {
                     skipped.add(show.id());
                     continue;
                 }
+                if (!DiscoveryScope.isInScope(detail.performance().title(), detail.performance().cast())) {
+                    skipped.add(show.id());
+                    continue;
+                }
                 Set<String> matched = new LinkedHashSet<>();
                 detail.performance().cast()
                         .forEach(name -> artistMatchService.find(name).ifPresent(artist -> matched.add(artist.getName())));
@@ -124,7 +145,9 @@ public class FestivalDiscoveryService {
                     skipped.add(show.id());
                     continue;
                 }
-                added.add(candidateRepository.save(candidate(show, detail, matched, festivals)));
+                FestivalCandidate saved = candidateRepository.save(candidate(show, detail, matched));
+                added.add(saved);
+                pending.add(saved);
             } catch (Exception e) {
                 // 예외 메시지에는 인증키가 담긴 주소가 들어갈 수 있어 남기지 않는다
                 log.warn("KOPIS 공연 {} 확인에 실패했어요: {}", show.id(), e.getClass().getSimpleName());
@@ -143,10 +166,36 @@ public class FestivalDiscoveryService {
         requireAdmin(adminId);
         LocalDate today = LocalDate.now(KOREA);
         List<KopisPerformanceService.Summary> ours = summaries(festivalRepository.findByEndDateGreaterThanEqual(today));
-        return candidateRepository.findByStatusOrderByStartDateAsc(Status.PENDING).stream()
+        List<FestivalCandidate> shown = new ArrayList<>();
+        candidateRepository.findByStatusOrderByStartDateAsc(Status.PENDING).stream()
                 .filter(c -> !c.getEndDate().isBefore(today))
+                .filter(c -> DiscoveryScope.isInScope(c.getTitle(), null))
                 .filter(c -> KopisPerformanceService.pickMatch(c.getTitle(), c.getStartDate(), c.getEndDate(), ours).isEmpty())
-                .toList();
+                .filter(c -> ours.stream().noneMatch(f -> DiscoveryScope.sameSlot(c.getStartDate(), c.getEndDate(),
+                        c.getVenueName(), f.start(), f.end(), f.venueName())))
+                .forEach(c -> addOrReplaceDuplicate(shown, c));
+        return shown;
+    }
+
+    // 같은 날 같은 공연장의 후보가 여러 개면 하나만 보여준다. 축제 표시가 있거나 아티스트가 더 많은 쪽을 남긴다.
+    private static void addOrReplaceDuplicate(List<FestivalCandidate> shown, FestivalCandidate next) {
+        for (int i = 0; i < shown.size(); i++) {
+            FestivalCandidate kept = shown.get(i);
+            if (DiscoveryScope.sameSlot(next.getStartDate(), next.getEndDate(), next.getVenueName(),
+                    kept.getStartDate(), kept.getEndDate(), kept.getVenueName())) {
+                if (weight(next) > weight(kept)) {
+                    shown.set(i, next);
+                }
+                return;
+            }
+        }
+        shown.add(next);
+    }
+
+    private static int weight(FestivalCandidate candidate) {
+        String artists = candidate.getMatchedArtists();
+        int count = artists == null || artists.isBlank() ? 0 : artists.split(", ").length;
+        return (candidate.isFestival() ? 100 : 0) + count;
     }
 
     // 등록 폼을 채울 초안. KOPIS에서 최신 정보를 다시 읽는다.
@@ -181,14 +230,9 @@ public class FestivalDiscoveryService {
     }
 
     private FestivalCandidate candidate(KopisPerformanceService.Summary show, KopisPerformanceService.Detail detail,
-            Set<String> matched, List<Festival> festivals) {
+            Set<String> matched) {
         String artists = String.join(", ", matched);
         String venue = show.venueName();
-        Long similar = festivals.stream()
-                .filter(f -> show.start().equals(f.getStartDate()) && sameVenue(venue, f.getVenueName()))
-                .map(Festival::getId)
-                .findFirst()
-                .orElse(null);
         return FestivalCandidate.builder()
                 .kopisId(show.id())
                 .title(cut(show.title(), 255))
@@ -199,16 +243,9 @@ public class FestivalDiscoveryService {
                 .posterUrl(cut(detail.posterUrl(), 500))
                 .festival(detail.festival())
                 .matchedArtists(artists.isEmpty() ? null : cut(artists, MAX_ARTIST_TEXT))
-                .similarFestivalId(similar)
                 .status(Status.PENDING)
                 .createdAt(LocalDateTime.now())
                 .build();
-    }
-
-    private static boolean sameVenue(String a, String b) {
-        String left = ArtistMatchService.normalize(a);
-        String right = ArtistMatchService.normalize(b);
-        return left.length() >= 3 && right.length() >= 3 && (left.contains(right) || right.contains(left));
     }
 
     private static List<KopisPerformanceService.Summary> summaries(List<Festival> festivals) {
