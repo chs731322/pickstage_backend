@@ -13,7 +13,7 @@ final class DiscoveryScope {
     private static final Pattern OUT_OF_SCOPE = Pattern.compile(
             "재즈|\\bjazz\\b|트로트|트롯|\\btrot\\b|클래식|classical|오케스트라|orchestra|심포니|필하모닉|시향|국악|판소리|"
                     + "뮤지컬|오페라|성악|합창|크로스오버|탱고|월드뮤직|가요무대|전국노래자랑|ccm|찬양|워십|가스펠|"
-                    + "어린이|키즈|패밀리뮤직|동요|팝스오케스트라",
+                    + "어린이|동요",
             Pattern.CASE_INSENSITIVE);
 
     private DiscoveryScope() {

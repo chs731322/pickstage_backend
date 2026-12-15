@@ -141,24 +141,39 @@ public class FestivalDraftService {
             }
         }
         String region = regionOf(detail.area());
+        List<String> artistGenres = lineup.stream()
+                .map(entry -> artistMatchService.find(entry.getArtistName()).map(Artist::getGenrePrimary).orElse(null))
+                .toList();
+        String title = detail.performance().title();
+        // 단서가 하나도 없으면 우리 DB에서 가장 흔한 '종합'으로 둔다
+        String genre = Optional.ofNullable(FestivalGenre.infer(title, artistGenres)).orElse("general_music");
         Draft draft = Draft.builder()
                 // KOPIS 제목 끝의 지역 표시 "[서울]" 은 뺀다
-                .title(detail.performance().title().replaceAll("\\s*\\[[^\\]]{1,6}\\]\\s*$", "").trim())
+                .title(cleanTitle(detail.performance().title()))
                 .venueName(chooseVenueName(detail.venueName(), region))
                 .region(region)
+                .genre(genre)
                 .startDate(detail.start())
                 .endDate(detail.end() == null ? detail.start() : detail.end())
                 .tickets(tickets)
                 .lineup(lineup)
                 .build();
         List<String> warnings = new ArrayList<>();
-        warnings.add("KOPIS에서 가져온 정보예요. 티켓 오픈 일시·장르·설명은 KOPIS에 없으니 예매처에서 확인해 채워 주세요.");
+        warnings.add("KOPIS에서 가져온 정보예요. 티켓 오픈 일시·설명은 KOPIS에 없으니 예매처에서 확인해 채워 주세요. 장르는 라인업 아티스트와 제목으로 추정했으니 맞는지 확인해 주세요.");
         if (!cast.isEmpty()) {
             // 무엇을 넣고 뺐는지 관리자가 비교할 수 있게 원래 값을 보여준다
             warnings.add("KOPIS 출연진 칸: " + String.join(", ", cast)
                     + (names.equals(cast) ? " (멤버 이름이 섞여 있으면 팀 이름으로 고쳐 주세요)" : " (멤버 이름일 수 있어 라인업에는 그대로 넣지 않았어요)"));
         }
         return complete(draft, warnings);
+    }
+
+    // KOPIS 제목 끝의 지역 표시를 뺀다: "[서울]", "[서울 (앵콜) ]"
+    static String cleanTitle(String title) {
+        String text = title == null ? "" : title;
+        text = text.replaceAll("\\s*\\[[^\\]]{1,6}\\]\\s*$", "");
+        text = text.replaceAll("\\s*\\[\\s*(" + String.join("|", REGIONS) + ")[^\\]]{0,10}\\]\\s*$", "");
+        return text.trim();
     }
 
     // "서울특별시" -> "서울", "충청북도" -> "충북"
