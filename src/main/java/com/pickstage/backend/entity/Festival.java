@@ -32,6 +32,10 @@ public class Festival {
     @Column(name = "venue_name")
     private String venueName;
 
+    // 지역을 돌며 하는 공연은 공연마다 따로 두고, 이 이름이 같은 것끼리 한 투어로 묶는다
+    @Column(name = "tour_name")
+    private String tourName;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "venue_id")
     private Venue venue;

@@ -35,6 +35,11 @@ public class FestivalDetailResponse {
     private int bookmarkCount;
 
     private VenueInfo venue;
+    private String tourName;
+    private List<TourDate> tourDates;
     private List<ArtistInfo> artists;
     private List<TicketInfo> tickets;
+
+    public record TourDate(Long id, String title, String region, String venueName, LocalDate startDate, LocalDate endDate) {
+    }
 }

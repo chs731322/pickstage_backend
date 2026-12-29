@@ -13,6 +13,7 @@ public class AdminFestivalRequest {
     private String description;
     private Long venueId;
     private String venueName;
+    private String tourName;
     private String address;
     private String region;
     private LocalDate startDate;

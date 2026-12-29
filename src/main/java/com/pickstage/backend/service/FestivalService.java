@@ -161,6 +161,7 @@ public class FestivalService {
                                 .genre(festival.getGenre())
                                 .isFestival(true)
                                 .venueName(festival.getVenueName())
+                                .tourName(festival.getTourName())
                                 .bookmarkCount(festival.getBookmarkCount())
                                 .ticketOpenAt(festival.getTicketOpenDate())
                                 .ticketLabel(firstTicketLabels.get(festival.getId()))
@@ -241,6 +242,8 @@ public class FestivalService {
                                                                 .latitude(null)
                                                                 .longitude(null)
                                                                 .build())
+                                .tourName(festival.getTourName())
+                                .tourDates(tourDates(festival))
                                 .artists(artists)
                                 .tickets(festivalTicketRepository.findByFestivalIdOrderBySortOrderAsc(id).stream()
                                                 .map(ticket -> TicketInfo.builder()
@@ -253,6 +256,17 @@ public class FestivalService {
                                                                 .build())
                                                 .toList())
                                 .build();
+        }
+
+        // 같은 투어의 공연들(이 공연 포함), 날짜순. 투어가 아니면 빈 목록
+        private List<FestivalDetailResponse.TourDate> tourDates(Festival festival) {
+                if (isBlank(festival.getTourName())) {
+                        return List.of();
+                }
+                return festivalRepository.findByTourNameOrderByStartDateAsc(festival.getTourName()).stream()
+                                .map(show -> new FestivalDetailResponse.TourDate(show.getId(), show.getTitle(), show.getRegion(),
+                                                show.getVenueName(), show.getStartDate(), show.getEndDate()))
+                                .toList();
         }
 
         // 북마크 수 증가
@@ -320,7 +334,8 @@ public class FestivalService {
                                 .title(request.getTitle())
                                 .description(request.getDescription())
                                 .venue(venue)
-                                .venueName(request.getVenueName())
+                                .venueName(displayVenueName(request.getVenueName(), venue))
+                                .tourName(blankToNull(request.getTourName()))
                                 .address(address)
                                 .region(region)
                                 .startDate(request.getStartDate())
@@ -345,7 +360,7 @@ public class FestivalService {
                         return null;
                 }
                 List<Venue> venues = venueRepository.findAll();
-                Venue existing = findByNormalizedName(venues, venueName);
+                Venue existing = VenueNameMatcher.findByName(venues, venueName);
                 if (existing != null) {
                         return existing;
                 }
@@ -356,9 +371,14 @@ public class FestivalService {
                 }
                 KopisVenue kopis = found.get();
                 // KOPIS의 정식 이름이 이미 우리 공연장 목록에 있으면 그 공연장을 쓴다
-                Venue sameName = findByNormalizedName(venues, kopis.getName());
+                Venue sameName = VenueNameMatcher.findByName(venues, kopis.getName());
                 if (sameName != null) {
                         return sameName;
+                }
+                // KOPIS 이름에 지역 표시가 붙어 있어도 이름과 주소가 같으면 있는 공연장을 쓴다
+                Venue sameFacility = VenueNameMatcher.findSameFacility(venues, kopis.getName(), kopis.getAddress());
+                if (sameFacility != null) {
+                        return sameFacility;
                 }
                 LocalDateTime now = LocalDateTime.now();
                 return venueRepository.save(Venue.builder()
@@ -373,21 +393,13 @@ public class FestivalService {
                                 .build());
         }
 
-        private static Venue findByNormalizedName(List<Venue> venues, String name) {
-                String target = normalizeVenueName(name);
-                if (target.isEmpty()) {
-                        return null;
-                }
-                for (Venue v : venues) {
-                        if (normalizeVenueName(v.getName()).equals(target)) {
-                                return v;
-                        }
-                }
-                return null;
+        // 지역 표시나 옛 이름이 붙은 이름으로 들어오면, 공연에는 연결한 공연장의 이름을 적는다
+        private static String displayVenueName(String requested, Venue venue) {
+                return venue != null && VenueNameMatcher.isAnnotated(requested) ? venue.getName() : requested;
         }
 
-        private static String normalizeVenueName(String name) {
-                return name == null ? "" : name.replaceAll("[\\s·\\-_.,()\\[\\]]", "").toLowerCase();
+        private static String blankToNull(String s) {
+                return isBlank(s) ? null : s.trim();
         }
 
         private static boolean isBlank(String s) {
@@ -430,7 +442,11 @@ public class FestivalService {
                         }
                 }
                 if (request.getVenueName() != null) {
-                        festival.setVenueName(request.getVenueName());
+                        festival.setVenueName(displayVenueName(request.getVenueName(), festival.getVenue()));
+                }
+                // 빈 문자열은 투어에서 빼라는 뜻이다
+                if (request.getTourName() != null) {
+                        festival.setTourName(blankToNull(request.getTourName()));
                 }
                 if (request.getAddress() != null) {
                         festival.setAddress(request.getAddress());

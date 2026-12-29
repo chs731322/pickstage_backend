@@ -46,6 +46,8 @@ public interface FestivalRepository extends JpaRepository<Festival, Long> {
         // 공연 당일 알림용: 오늘 시작하는 공연
         List<Festival> findByStartDate(LocalDate startDate);
 
+        List<Festival> findByTourNameOrderByStartDateAsc(String tourName);
+
         // 공연 취소 알림용: 제목에 취소 표시가 있고 아직 끝나지 않은 공연
         List<Festival> findByTitleStartingWithAndEndDateGreaterThanEqual(String prefix, LocalDate today);
 

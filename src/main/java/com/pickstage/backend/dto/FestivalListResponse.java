@@ -26,6 +26,7 @@ public class FestivalListResponse {
     private boolean isFestival;
 
     private String venueName;
+    private String tourName;
     private int bookmarkCount;
     // 티켓 오픈 일시와 첫 번째 티켓 이름 (홈의 티켓 오픈 일정용. ticketLabel은 ticket_open 계열 정렬에서만 채움)
     private LocalDateTime ticketOpenAt;
