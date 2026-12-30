@@ -1,5 +1,6 @@
 package com.pickstage.backend.service;
 
+import com.pickstage.backend.global.exception.DuplicateRequestException;
 import com.pickstage.backend.dto.AdminFestivalRequest;
 import com.pickstage.backend.dto.ArtistInfo;
 import com.pickstage.backend.dto.FestivalCalendarResponse;
@@ -36,6 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.pickstage.backend.service.KopisVenueService.KopisVenue;
 
 import java.time.LocalDateTime;
+import java.util.Objects;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -313,10 +315,6 @@ public class FestivalService {
         public Long createFestival(Long requesterId, AdminFestivalRequest request) {
                 requireAdmin(requesterId);
 
-                if (festivalRepository.existsByTitle(request.getTitle())) {
-                        throw new org.springframework.dao.DataIntegrityViolationException("이미 등록된 공연명입니다.");
-                }
-
                 Venue venue = null;
                 if (request.getVenueId() != null) {
                         venue = venueRepository.findById(request.getVenueId())
@@ -325,6 +323,8 @@ public class FestivalService {
                         // 공연장을 고르지 않고 이름만 온 경우: 같은 이름이 있으면 그걸 쓰고, 없으면 KOPIS에서 찾아 바로 등록한다
                         venue = findOrRegisterVenue(request.getVenueName());
                 }
+
+                rejectSameShow(request, venue);
 
                 // 자료에 주소·지역이 없으면 연결된 공연장의 값을 쓴다
                 String address = isBlank(request.getAddress()) && venue != null ? venue.getAddress() : request.getAddress();
@@ -352,6 +352,28 @@ public class FestivalService {
                 saveLineup(saved, request.getLineup());
 
                 return saved.getId();
+        }
+
+        // 투어는 도시마다 제목이 같아서, 제목·시작일·공연장이 모두 같을 때만 중복으로 본다
+        private void rejectSameShow(AdminFestivalRequest request, Venue venue) {
+                for (Festival existing : festivalRepository.findByTitle(request.getTitle())) {
+                        if (Objects.equals(existing.getStartDate(), request.getStartDate())
+                                        && isSameVenue(existing, venue, displayVenueName(request.getVenueName(), venue))) {
+                                throw new DuplicateRequestException(
+                                                "같은 날 같은 공연장에 같은 제목의 공연이 이미 있어요. (#" + existing.getId() + ")");
+                        }
+                }
+        }
+
+        private static boolean isSameVenue(Festival existing, Venue venue, String venueName) {
+                if (venue != null && existing.getVenue() != null) {
+                        return Objects.equals(existing.getVenue().getId(), venue.getId());
+                }
+                return compact(existing.getVenueName()).equals(compact(venueName));
+        }
+
+        private static String compact(String name) {
+                return name == null ? "" : name.replaceAll("\\s", "").toLowerCase();
         }
 
         // 이름으로 기존 공연장을 찾고, 없으면 KOPIS 공연시설 정보로 새 공연장을 만든다. KOPIS에서도 못 찾으면 null(공연장 이름만 저장).
