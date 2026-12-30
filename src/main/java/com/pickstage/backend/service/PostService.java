@@ -60,11 +60,14 @@ public class PostService {
     private final ViewGuard viewGuard;
     private final BlockService blockService;
     private final ProfanityFilter profanityFilter;
+    private final AdminAlertService adminAlertService;
 
     public PostService(PostRepository postRepository, FestivalRepository festivalRepository,
             UserRepository userRepository, CommentRepository commentRepository,
             PostImageRepository postImageRepository, PostLikeRepository postLikeRepository,
-            ViewGuard viewGuard, BlockService blockService, ProfanityFilter profanityFilter) {
+            ViewGuard viewGuard, BlockService blockService, ProfanityFilter profanityFilter,
+            AdminAlertService adminAlertService) {
+        this.adminAlertService = adminAlertService;
         this.blockService = blockService;
         this.profanityFilter = profanityFilter;
         this.postRepository = postRepository;
@@ -233,6 +236,7 @@ public class PostService {
                 postImageRepository.save(postImage);
             }
         }
+        adminAlertService.newPost(post);
     }
 
     // 게시글 수정

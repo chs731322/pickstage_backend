@@ -38,6 +38,7 @@ public class AuthService {
     private final GoogleService googleService;
     private final AppleService appleService;
     private final ProfanityFilter profanityFilter;
+    private final AdminAlertService adminAlertService;
 
     static final String BANNED_MESSAGE = "이용이 정지된 계정입니다. 문의는 고객센터로 연락해주세요.";
 
@@ -51,8 +52,10 @@ public class AuthService {
                        NaverService naverService,
                        GoogleService googleService,
                        AppleService appleService,
-                       ProfanityFilter profanityFilter) {
+                       ProfanityFilter profanityFilter,
+                       AdminAlertService adminAlertService) {
 
+        this.adminAlertService = adminAlertService;
         this.profanityFilter = profanityFilter;
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
@@ -108,6 +111,7 @@ public class AuthService {
                 .build();
 
         userRepository.save(user);
+        adminAlertService.newUser(user);
 
         // 회원가입 완료 후 이메일 인증정보 삭제
         emailService.deleteVerification(request.getEmail());
@@ -254,6 +258,7 @@ public class AuthService {
                 .build();
 
         userRepository.save(newUser);
+        adminAlertService.newUser(newUser);
 
         return generateTokens(newUser);
     }
@@ -365,6 +370,7 @@ public class AuthService {
                 .build();
 
         userRepository.save(newUser);
+        adminAlertService.newUser(newUser);
 
         return generateTokens(newUser);
     }
@@ -430,6 +436,7 @@ public class AuthService {
                 .build();
 
         userRepository.save(newUser);
+        adminAlertService.newUser(newUser);
 
         return generateTokens(newUser);
     }
@@ -560,6 +567,7 @@ public class AuthService {
                 .build();
 
         userRepository.save(newUser);
+        adminAlertService.newUser(newUser);
 
         return generateTokens(newUser);
     }

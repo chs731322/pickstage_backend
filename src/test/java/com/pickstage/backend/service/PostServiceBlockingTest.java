@@ -48,7 +48,8 @@ class PostServiceBlockingTest {
         blockService = mock(BlockService.class);
         service = new PostService(postRepository, mock(FestivalRepository.class), mock(UserRepository.class),
                 commentRepository, mock(PostImageRepository.class), mock(PostLikeRepository.class),
-                mock(ViewGuard.class), blockService, new ProfanityFilter());
+                mock(ViewGuard.class), blockService, new ProfanityFilter(),
+                mock(AdminAlertService.class));
     }
 
     private Post post(Long id, Long authorId) {

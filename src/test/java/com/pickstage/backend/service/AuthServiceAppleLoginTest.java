@@ -42,7 +42,8 @@ class AuthServiceAppleLoginTest {
         service = new AuthService(userRepository, mock(RefreshTokenRepository.class),
                 mock(PasswordResetTokenRepository.class), jwtProvider, mock(PasswordEncoder.class),
                 mock(EmailService.class), mock(KakaoService.class), mock(NaverService.class),
-                mock(GoogleService.class), appleService, new ProfanityFilter());
+                mock(GoogleService.class), appleService, new ProfanityFilter(),
+                mock(AdminAlertService.class));
         when(jwtProvider.generateAccessToken(any(), any())).thenReturn("access");
         when(jwtProvider.generateRefreshToken(any())).thenReturn("refresh");
     }

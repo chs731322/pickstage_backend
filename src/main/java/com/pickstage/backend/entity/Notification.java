@@ -60,7 +60,7 @@ public class Notification {
     private LocalDateTime createdAt;
 
     public enum Type {
-        ticket_open, concert_day, custom, comment, cancelled
+        ticket_open, concert_day, custom, comment, cancelled, admin
     }
 
     public void markAsRead() {
