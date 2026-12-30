@@ -1,5 +1,6 @@
 package com.pickstage.backend.repository;
 
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import com.pickstage.backend.entity.Post;
 
@@ -36,4 +37,11 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     @Query("UPDATE Post p SET p.festivalId = NULL WHERE p.festivalId = :festivalId")
     void detachFestivalId(Long festivalId);
 
+    // 관리자 회원 활동 내역
+    List<Post> findTop100ByUserIdOrderByCreatedAtDesc(Long userId);
+
+    long countByUserId(Long userId);
+
+    @Query("SELECT e.id FROM Post e WHERE e.userId = :userId")
+    List<Long> findIdsByUserId(@Param("userId") Long userId);
 }

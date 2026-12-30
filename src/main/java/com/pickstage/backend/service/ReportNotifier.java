@@ -26,13 +26,13 @@ public class ReportNotifier {
 
     private static final Logger log = LoggerFactory.getLogger(ReportNotifier.class);
 
-    private static final Map<Report.TargetType, String> TARGET_LABELS = Map.of(
+    static final Map<Report.TargetType, String> TARGET_LABELS = Map.of(
             Report.TargetType.POST, "게시글",
             Report.TargetType.COMMENT, "댓글",
             Report.TargetType.VENUE_REVIEW, "공연장 후기",
             Report.TargetType.USER, "사용자");
 
-    private static final Map<Report.Reason, String> REASON_LABELS = Map.of(
+    static final Map<Report.Reason, String> REASON_LABELS = Map.of(
             Report.Reason.SPAM, "스팸·광고",
             Report.Reason.ABUSE, "욕설·혐오 표현",
             Report.Reason.SEXUAL, "음란·선정적인 내용",

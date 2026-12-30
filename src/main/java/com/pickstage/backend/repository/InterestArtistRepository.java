@@ -51,4 +51,9 @@ public interface InterestArtistRepository extends JpaRepository<InterestArtist, 
 
     // 회원 탈퇴 시 해당 사용자의 관심 아티스트 일괄 삭제
     void deleteByUserId(Long userId);
+
+    // 관리자 회원 활동 내역
+    List<InterestArtist> findTop100ByUserIdOrderByCreatedAtDesc(Long userId);
+
+    long countByUserId(Long userId);
 }

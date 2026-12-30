@@ -31,4 +31,9 @@ public interface BookmarkRepository extends JpaRepository<Bookmark, Long> {
 
     // 회원 탈퇴 시 해당 사용자의 북마크 일괄 삭제
     void deleteByUserId(Long userId);
+
+    // 관리자 회원 활동 내역
+    List<Bookmark> findTop100ByUserIdOrderByCreatedAtDesc(Long userId);
+
+    long countByUserId(Long userId);
 }

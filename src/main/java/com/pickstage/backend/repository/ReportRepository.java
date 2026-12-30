@@ -33,4 +33,11 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
             "WHERE r.targetType = :targetType AND r.targetId = :targetId AND r.status = :oldStatus")
     int markHandled(Report.TargetType targetType, Long targetId, Report.Status oldStatus,
             Report.Status newStatus, LocalDateTime handledAt, Long handledBy);
+
+    // 관리자 회원 활동 내역
+    List<Report> findTop100ByReporterIdOrderByCreatedAtDesc(Long reporterId);
+
+    long countByReporterId(Long reporterId);
+
+    List<Report> findByTargetTypeAndTargetIdIn(Report.TargetType targetType, java.util.Collection<Long> targetIds);
 }
