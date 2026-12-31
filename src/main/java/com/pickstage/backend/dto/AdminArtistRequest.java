@@ -16,4 +16,5 @@ public class AdminArtistRequest {
     private String officialUrl;
     private String instagramUrl;
     private String spotifyUrl;
+    private String melonUrl;
 }

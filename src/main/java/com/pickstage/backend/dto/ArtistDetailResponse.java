@@ -23,6 +23,7 @@ public class ArtistDetailResponse {
     private String officialUrl;
     private String instagramUrl;
     private String spotifyUrl;
+    private String melonUrl;
     private String description;
     // 이 아티스트를 관심 아티스트로 등록한 회원 수
     private long interestCount;

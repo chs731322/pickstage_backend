@@ -18,6 +18,7 @@ public class AdminArtistResponse {
     private String officialUrl;
     private String instagramUrl;
     private String spotifyUrl;
+    private String melonUrl;
     // 출연 공연 수 / 관심 아티스트로 담은 회원 수
     private long festivalCount;
     private long interestCount;
@@ -33,6 +34,7 @@ public class AdminArtistResponse {
                 .officialUrl(artist.getOfficialUrl())
                 .instagramUrl(artist.getInstagramUrl())
                 .spotifyUrl(artist.getSpotifyUrl())
+                .melonUrl(artist.getMelonUrl())
                 .festivalCount(festivalCount)
                 .interestCount(interestCount)
                 .build();

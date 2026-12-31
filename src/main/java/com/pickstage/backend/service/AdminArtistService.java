@@ -1,5 +1,7 @@
 package com.pickstage.backend.service;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -33,6 +35,9 @@ import com.pickstage.backend.repository.UserRepository;
 // 관리자 아티스트 관리: 목록·검색, 정보 수정, 삭제, 중복 아티스트 합치기
 @Service
 public class AdminArtistService {
+
+    private static final Pattern MELON_ARTIST = Pattern.compile(
+            "^(?:https?://)?(?:[a-z0-9]+\\.)?melon\\.com/artist/[^?#]*\\?(?:[^#]*&)?artistId=(\\d+)");
 
     private static final int MAX_NAME_LENGTH = 100;
     private static final int MAX_URL_LENGTH = 1000;
@@ -136,12 +141,28 @@ public class AdminArtistService {
                 urlOrKeep(request.getProfileImage(), artist.getProfileImageUrl(), "프로필 이미지"),
                 urlOrKeep(request.getOfficialUrl(), artist.getOfficialUrl(), "공식 사이트"),
                 urlOrKeep(request.getInstagramUrl(), artist.getInstagramUrl(), "인스타그램"),
-                urlOrKeep(request.getSpotifyUrl(), artist.getSpotifyUrl(), "스포티파이"));
+                urlOrKeep(request.getSpotifyUrl(), artist.getSpotifyUrl(), "스포티파이"),
+                melonOrKeep(request.getMelonUrl(), artist.getMelonUrl()));
 
         artistRepository.save(artist);
         return AdminArtistResponse.of(artist,
                 festivalArtistRepository.countByArtistId(artistId),
                 interestCountOf(artistId));
+    }
+
+    // 멜론 아티스트 주소는 화면(timeline, song, album)마다 달라서 artistId만 남긴 주소로 저장한다
+    private static String melonOrKeep(String value, String current) {
+        if (value == null) {
+            return current;
+        }
+        if (value.isBlank()) {
+            return null;
+        }
+        Matcher matcher = MELON_ARTIST.matcher(value.trim());
+        if (!matcher.find()) {
+            throw new IllegalArgumentException("멜론 아티스트 페이지 주소를 넣어 주세요. (melon.com/artist/...?artistId=숫자)");
+        }
+        return "https://www.melon.com/artist/timeline.htm?artistId=" + matcher.group(1);
     }
 
     // 공연 라인업에 연결된 아티스트는 지우지 않는다 (먼저 라인업에서 빼거나 다른 아티스트로 합친다)

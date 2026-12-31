@@ -115,6 +115,7 @@ public class ArtistService {
                 .officialUrl(artist.getOfficialUrl())
                 .instagramUrl(artist.getInstagramUrl())
                 .spotifyUrl(artist.getSpotifyUrl())
+                .melonUrl(artist.getMelonUrl())
                 .description(null)
                 .interestCount(interestArtistRepository.countByArtistId(id))
                 .upcomingConcerts(upcomingConcerts)
